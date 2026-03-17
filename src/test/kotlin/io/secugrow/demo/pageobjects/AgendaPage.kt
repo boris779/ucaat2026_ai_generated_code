@@ -2,6 +2,7 @@ package io.secugrow.demo.pageobjects
 
 import io.secugrow.demo.driverutil.WebDriverSession
 import org.openqa.selenium.By
+import org.openqa.selenium.JavascriptExecutor
 import org.openqa.selenium.WebElement
 import org.openqa.selenium.support.ui.ExpectedConditions
 
@@ -9,38 +10,34 @@ class AgendaPage(session: WebDriverSession) : MainPage(session) {
 
     init {
         id = Tabs.AGENDA.id
-    }
-
-    private fun getAgendaPane(): WebElement {
-        return wdwait.until(
-            ExpectedConditions.presenceOfElementLocated(By.id("pane-$id"))
-        )
+        expandCollapseContent()
     }
 
     /**
-     * Returns text of all <strong> elements inside the agenda pane –
+     * On desktop, clicking the Agenda nav-tab makes pane-2 active but the inner
+     * div#collapse-2 remains collapsed (Bootstrap class="collapse", i.e. display:none).
+     * We use JavaScript to add the Bootstrap "show" class so the content becomes
+     * visible and element.getText() returns the actual text.
+     */
+    private fun expandCollapseContent() {
+        (webDriver as JavascriptExecutor).executeScript(
+            "var el = document.getElementById('collapse-2');" +
+            "if (el && !el.classList.contains('show')) { el.classList.add('show'); }"
+        )
+        wdwait.until(ExpectedConditions.visibilityOfElementLocated(By.id("collapse-2")))
+    }
+
+    /**
+     * Returns the text of all <strong> elements inside the agenda pane –
      * these represent session titles and talk titles.
      */
     fun getSessionTitles(): List<String> {
         return wdwait.until(
-            ExpectedConditions.presenceOfNestedElementsLocatedBy(
-                By.id("pane-$id"),
+            ExpectedConditions.visibilityOfNestedElementsLocatedBy(
+                By.id("collapse-2"),
                 By.tagName("strong")
             )
-        ).map { it.text.trim() }
-    }
-
-    /**
-     * Returns the text of every named anchor/link in the agenda pane –
-     * these are speaker names (shown as clickable biography popup links).
-     */
-    fun getSpeakerLinks(): List<WebElement> {
-        return wdwait.until(
-            ExpectedConditions.presenceOfNestedElementsLocatedBy(
-                By.id("pane-$id"),
-                By.cssSelector("a.jcepopup")
-            )
-        )
+        ).map { it.text.trim() }.filter { it.isNotBlank() }
     }
 
     /**
@@ -48,17 +45,23 @@ class AgendaPage(session: WebDriverSession) : MainPage(session) {
      * anywhere inside the agenda pane.
      */
     fun getSpeakerNamesWithBioLink(): List<String> {
-        return getSpeakerLinks().map { it.text.trim() }
+        return wdwait.until(
+            ExpectedConditions.visibilityOfNestedElementsLocatedBy(
+                By.id("collapse-2"),
+                By.cssSelector("a.jcepopup")
+            )
+        ).map { it.text.trim() }.filter { it.isNotBlank() }
     }
 
     /**
-     * Checks whether a speaker appears as session chair in the agenda.
-     * Session chairs are listed in <p> elements following a SESSION heading.
+     * Returns the names of all session chairs listed in the agenda.
+     * Session chairs appear in <p> elements that contain "Session Chair",
+     * linked as bio-popup anchors.
      */
     fun getSessionChairNames(): List<String> {
         val paragraphs = wdwait.until(
-            ExpectedConditions.presenceOfNestedElementsLocatedBy(
-                By.id("pane-$id"),
+            ExpectedConditions.visibilityOfNestedElementsLocatedBy(
+                By.id("collapse-2"),
                 By.tagName("p")
             )
         )
